@@ -151,7 +151,9 @@ The browser baud-rate control is a selector with the common rates 1200, 2400,
 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800 and 921600. The
 default remains 115200; 921600 supports compatible high-speed STB consoles.
 The REST and MCP interfaces retain their full 1200-through-3000000 validation
-range.
+range. If the live rate is not a common rate, the selector adds it as an extra
+option in numeric order and selects it. The selector removes that option when
+the live rate is a common rate again.
 
 The **IR** toolbar button opens a wider anchored popover, using the same
 non-modal interaction as the UART-properties panel. It fetches the loaded

@@ -88,6 +88,11 @@ transmit IR until the basic display and network checks pass.
 6. Only with a disposable UART target, apply another supported format and
    verify the header and `/health` update together. Reboot and verify the
    compiled default is restored.
+7. Only with a disposable UART target, set `1500000` through
+   `POST /api/uart/configure`. Open the panel and verify the baud-rate
+   selector shows `1500000` as the last option, after `921600`. Select
+   **Apply** and verify `/health` still reports `1500000`. Apply `115200`,
+   reopen the panel and verify `1500000` is no longer in the list.
 
 ## Browser IR panel
 

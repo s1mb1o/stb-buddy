@@ -147,8 +147,23 @@ async function pollStatus() {
 
 const uartPopover = $("uart-form");
 
+// REST and MCP accept rates outside the selector list. Show such a rate as an
+// extra option so that the selector never has an empty value.
+function selectUartBaud(baud) {
+  const select = $("uart-baud");
+  select.querySelector("option[data-custom]")?.remove();
+  const value = String(baud);
+  if (![...select.options].some((option) => option.value === value)) {
+    const option = new Option(value, value);
+    option.dataset.custom = "";
+    const next = [...select.options].find((o) => Number(o.value) > baud);
+    select.add(option, next ?? null);
+  }
+  select.value = value;
+}
+
 function populateUartForm() {
-  $("uart-baud").value = latestUart.baud;
+  selectUartBaud(latestUart.baud);
   $("uart-data-bits").value = latestUart.data_bits;
   $("uart-parity").value = latestUart.parity;
   $("uart-stop-bits").value = latestUart.stop_bits;
