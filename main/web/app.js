@@ -162,7 +162,6 @@ function setUartPopoverOpen(open) {
   if (open) {
     populateUartForm();
     $("uart-baud").focus();
-    $("uart-baud").select();
   }
 }
 

@@ -205,7 +205,10 @@ It does not mirror the browser terminal.
 | **OTA update** | Select and upload an application image. |
 | **Help** | Read local instructions and open the API reference. |
 
-UART properties support 1200 to 3000000 baud, 5 to 8 data bits, and `none`, `even`, or `odd` parity.
+The browser UART-properties selector offers common rates from 1200 through
+921600 baud, including the 921600 rate used by compatible high-speed STB
+consoles. REST and MCP configuration support 1200 to 3000000 baud. UART
+properties support 5 to 8 data bits and `none`, `even`, or `odd` parity.
 Supported stop-bit values are `1`, `1.5`, and `2`.
 Match the format to the STB configuration.
 Changes are temporary; a restart restores the compiled default.

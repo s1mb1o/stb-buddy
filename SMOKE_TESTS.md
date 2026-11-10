@@ -83,7 +83,9 @@ transmit IR until the basic display and network checks pass.
    `/health` reports the same values.
 4. Send an invalid configuration directly to `POST /api/uart/configure` and
    verify HTTP 400 or 422 without changing `/health`.
-5. Only with a disposable UART target, apply another supported format and
+5. Verify the baud-rate control is a selector containing the common rates from
+   `1200` through `921600`, including `115200` and `921600`.
+6. Only with a disposable UART target, apply another supported format and
    verify the header and `/health` update together. Reboot and verify the
    compiled default is restored.
 

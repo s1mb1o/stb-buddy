@@ -17,7 +17,7 @@
       <button id="uart" class="uart-summary" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="uart-form" title="Configure UART properties">UART1 · 115200</button>
       <form id="uart-form" class="uart-popover" role="dialog" aria-labelledby="uart-title" hidden>
         <h2 id="uart-title">UART properties</h2>
-        <label for="uart-baud"><span>Baud rate</span><input id="uart-baud" type="number" min="1200" max="3000000" step="1" required></label>
+        <label for="uart-baud"><span>Baud rate</span><select id="uart-baud"><option>1200</option><option>2400</option><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option selected>115200</option><option>230400</option><option>460800</option><option>921600</option></select></label>
         <label for="uart-data-bits"><span>Data bits</span><select id="uart-data-bits"><option>5</option><option>6</option><option>7</option><option selected>8</option></select></label>
         <label for="uart-parity"><span>Parity</span><select id="uart-parity"><option value="none" selected>None</option><option value="even">Even</option><option value="odd">Odd</option></select></label>
         <label for="uart-stop-bits"><span>Stop bits</span><select id="uart-stop-bits"><option value="1" selected>1</option><option value="1.5">1.5</option><option value="2">2</option></select></label>

@@ -147,6 +147,12 @@ item; **Cancel**, Escape or a click outside closes the panel. The panel is not
 modal and does not clear retained history. Settings last until reboot, which
 restores the compiled defaults.
 
+The browser baud-rate control is a selector with the common rates 1200, 2400,
+4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800 and 921600. The
+default remains 115200; 921600 supports compatible high-speed STB consoles.
+The REST and MCP interfaces retain their full 1200-through-3000000 validation
+range.
+
 The **IR** toolbar button opens a wider anchored popover, using the same
 non-modal interaction as the UART-properties panel. It fetches the loaded
 remote blocks, lets the user select one remote, and shows every key name in
