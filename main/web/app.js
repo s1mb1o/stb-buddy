@@ -168,7 +168,7 @@ function populateUartForm() {
   $("uart-parity").value = latestUart.parity;
   $("uart-stop-bits").value = latestUart.stop_bits;
   $("uart-config-status").className = "uart-config-status";
-  $("uart-config-status").textContent = "Changes last until reboot.";
+  $("uart-config-status").textContent = "Changes are saved and restored after reboot.";
 }
 
 function setUartPopoverOpen(open) {

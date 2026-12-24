@@ -87,7 +87,9 @@ transmit IR until the basic display and network checks pass.
    `1200` through `921600`, including `115200` and `921600`.
 6. Only with a disposable UART target, apply another supported format and
    verify the header and `/health` update together. Reboot and verify the
-   compiled default is restored.
+   serial boot log reports the applied format as `saved`, and that the
+   header and `/health` show the applied format again.
+   Apply `115200 8N1` and reboot. Verify `115200 8N1` is restored.
 7. Only with a disposable UART target, set `1500000` through
    `POST /api/uart/configure`. Open the panel and verify the baud-rate
    selector shows `1500000` as the last option, after `921600`. Select

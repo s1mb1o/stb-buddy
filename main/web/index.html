@@ -21,7 +21,7 @@
         <label for="uart-data-bits"><span>Data bits</span><select id="uart-data-bits"><option>5</option><option>6</option><option>7</option><option selected>8</option></select></label>
         <label for="uart-parity"><span>Parity</span><select id="uart-parity"><option value="none" selected>None</option><option value="even">Even</option><option value="odd">Odd</option></select></label>
         <label for="uart-stop-bits"><span>Stop bits</span><select id="uart-stop-bits"><option value="1" selected>1</option><option value="1.5">1.5</option><option value="2">2</option></select></label>
-        <p id="uart-config-status" class="uart-config-status">Changes last until reboot.</p>
+        <p id="uart-config-status" class="uart-config-status">Changes are saved and restored after reboot.</p>
         <div class="uart-actions">
           <button id="uart-cancel" type="button">Cancel</button>
           <button id="uart-apply" type="submit" class="primary">Apply</button>
@@ -68,7 +68,7 @@
           </section>
           <section>
             <h3>Console and port</h3>
-            <p>Click the terminal and type normally. The default is 115200 8N1. Select <code>UART1 · baud</code> to change the live format; reboot restores defaults. MCP and HTTP API writes appear as magenta annotations. <strong>Clear History</strong> permanently removes all retained bytes and UART-write annotations.</p>
+            <p>Click the terminal and type normally. The default is 115200 8N1. Select <code>UART1 · baud</code> to change the format; the device saves it and restores it after reboot. MCP and HTTP API writes appear as magenta annotations. <strong>Clear History</strong> permanently removes all retained bytes and UART-write annotations.</p>
           </section>
           <section>
             <h3>Files and IR</h3>

@@ -1,5 +1,17 @@
 # Change log
 
+## 0.12.4 — 2026-11-10
+
+- Saved the UART format in NVS on every successful change from the browser,
+  REST or MCP. Boot restores the saved format; without one, boot uses the
+  compiled default. A failed save leaves the previous format active.
+- Changed the browser UART-panel note, the help text, the OpenAPI document
+  and the MCP `uart_configure` description to state that changes are saved.
+- Made the browser baud-rate control a selector with the common rates 1200
+  through 921600.
+- Showed a live baud rate that is not a common rate as an extra selector
+  option.
+
 ## 0.12.3 — 2026-10-08
 
 - Moved MCP execution to two bounded asynchronous request workers so long UART

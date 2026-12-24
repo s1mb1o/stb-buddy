@@ -19,7 +19,7 @@ setup access point is open. Any client that can reach the device can control the
 attached UART and IR transmitter, replace configuration, erase retained data,
 or install firmware.
 
-Wi-Fi credentials and the remote configuration are stored in NVS. Flash and NVS
+Wi-Fi credentials, the UART format and the remote configuration are stored in NVS. Flash and NVS
 encryption are not enabled, so a party with physical flash access can recover
 them. OTA images are structurally validated and restricted to the `stb_buddy`
 application name, but secure boot and cryptographic author verification are not

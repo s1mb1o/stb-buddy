@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "stb-buddy REST API",
-    "version": "0.12.3",
+    "version": "0.12.4",
     "description": "HTTP API for the standalone AtomS3R UART, file-transfer, remote-control and OTA appliance. The API is unauthenticated and must be used only on a trusted network. MCP uses Streamable HTTP JSON-RPC at /mcp and is represented here only as a generic transport operation."
   },
   "servers": [
@@ -157,7 +157,7 @@
         "tags": ["UART"],
         "operationId": "configureUart",
         "summary": "Change the live UART format",
-        "description": "Applies the complete format atomically. The setting is not persisted and reboot restores the compiled default.",
+        "description": "Applies the complete format atomically and saves it in NVS. Boot restores the saved format. If the save fails, the previous format stays active and the response is HTTP 500.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UartConfiguration" } } }

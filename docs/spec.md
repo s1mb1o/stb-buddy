@@ -1,8 +1,9 @@
 # stb-buddy specification
 
-Date: 2026-10-08
+Date: 2026-11-10
 
-Status: firmware 0.12.3 shows UART writes initiated through MCP or the public
+Status: firmware 0.12.4 saves the UART format in NVS and restores it at boot.
+It shows UART writes initiated through MCP or the public
 HTTP API as magenta browser annotations without adding them to raw UART
 history. It includes the ordered console toolbar, embedded help and OpenAPI
 documentation, browser IR panel, UART properties, verified file download,
@@ -57,6 +58,23 @@ flowchart LR
 
 At maximum continuous 115200 8N1 traffic, the default history covers about
 six minutes. At 80 bytes per text line it retains about 52,000 lines.
+
+## UART format persistence
+
+- The compiled default format is `CONFIG_STB_BUDDY_UART_BAUD` baud, 8 data
+  bits, no parity and 1 stop bit.
+- A successful format change from the browser, REST or MCP is saved in NVS.
+  The namespace is `stb_uart` and the key is `format`. The value is one 8-byte
+  blob, so a power loss cannot save a partial format.
+- At boot, the device applies the saved format. If no saved format exists, or
+  the saved value is unreadable or invalid, the device applies the compiled
+  default.
+- A change that equals the live format does not write to flash.
+- If the save fails, the device restores the previous live format and reports
+  an error. The live and saved formats stay equal.
+- A flash write occurs only on an explicit format change. UART traffic never
+  causes a write.
+- Holding the button for Wi-Fi setup does not change the saved format.
 
 ## Network and provisioning
 
@@ -144,8 +162,9 @@ The `UART<port> · <baud>` status item is a button. Selecting it opens a
 compact anchored UART-properties panel with baud rate, data bits, parity and
 stop bits. **Apply** changes the live port atomically and updates the status
 item; **Cancel**, Escape or a click outside closes the panel. The panel is not
-modal and does not clear retained history. Settings last until reboot, which
-restores the compiled defaults.
+modal and does not clear retained history. A successful **Apply** also saves
+the format, and boot restores it. See "UART format persistence". The panel
+status line states that changes are saved.
 
 The browser baud-rate control is a selector with the common rates 1200, 2400,
 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800 and 921600. The
@@ -190,7 +209,9 @@ and IR panels; opening any one of the three closes the others.
   reports if records were overwritten while it was away.
 - `POST /api/uart/configure` accepts `baud` from 1200 through 3000000,
   `data_bits` from 5 through 8, `parity` as `none`, `even` or `odd`, and
-  `stop_bits` as 1, 1.5 or 2. It returns the applied live configuration.
+  `stop_bits` as 1, 1.5 or 2. It applies and saves the format, then returns
+  the applied live configuration. A failed save returns HTTP 500 and leaves
+  the previous format active.
 - `POST /api/clear_history` discards every retained UART byte without reusing
   offsets and clears the UART-write annotation ring. Every polling browser
   detects the advanced oldest offset and clears its terminal and scrollback.
@@ -364,7 +385,7 @@ reception runs in its own task and continues without interruption.
 | `wait_for` | POSIX ERE `pattern`; optional `since`; `timeout_ms` 0..60000, default 10000; optional `reply` up to 4096 bytes | Waits from `since` or the current end, returns the bounded capture, exact bytes, next offset and matched text; an immediate reply is sent under the UART transaction lock |
 | `send_and_wait` | `command` up to 4096 bytes; `pattern`, default `# `; `timeout_ms` 0..60000, default 10000; optional `reply` | Holds the UART transaction lock, writes command plus CR, then waits and optionally replies; returns capture and match data |
 | `clear_history` | none | Destructively discards all retained UART bytes without resetting offsets |
-| `uart_configure` | `baud` 1200..3000000; `data_bits` 5..8; `parity` `none`/`even`/`odd`; `stop_bits` 1/1.5/2 | Atomically changes the runtime UART format and returns it; reboot restores build defaults |
+| `uart_configure` | `baud` 1200..3000000; `data_bits` 5..8; `parity` `none`/`even`/`odd`; `stop_bits` 1/1.5/2 | Atomically changes and saves the UART format and returns it; boot restores the saved format |
 | `remotes_load` | `config`, a complete 1..8192-byte `lircd.conf` | Validates, activates and persists the complete document; a failure leaves the old document active |
 | `remotes_list` | none | Lists remote indexes, names, protocols and named keys |
 | `ir_send_key` | `remote` name or index; `key`; `repeats` 0..10 | Resolves and transmits a key from the loaded LIRC database |

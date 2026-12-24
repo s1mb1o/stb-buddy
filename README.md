@@ -27,7 +27,7 @@ The firmware provides these functions:
 - Wi-Fi setup with two QR screens.
 
 The implementation uses C++ and ESP-IDF.
-The current firmware version is `0.12.3`.
+The current firmware version is `0.12.4`.
 
 ## Contents
 
@@ -86,7 +86,7 @@ The device does not provide IR reception.
 The UART receiver operates independently of browser polling.
 New data replaces the oldest data when the history is full.
 A restart removes UART history and downloaded files from PSRAM.
-Wi-Fi credentials and the remote configuration remain in NVS flash storage.
+Wi-Fi credentials, the UART format, and the remote configuration remain in NVS flash storage.
 
 ## Connect to Wi-Fi
 
@@ -212,7 +212,8 @@ MCP sets another rate, the selector shows that rate as an extra option. UART
 properties support 5 to 8 data bits and `none`, `even`, or `odd` parity.
 Supported stop-bit values are `1`, `1.5`, and `2`.
 Match the format to the STB configuration.
-Changes are temporary; a restart restores the compiled default.
+The device saves each applied format in NVS and restores it after a restart.
+If no format is saved, the device uses the compiled default, 115200 8N1.
 Use **Cancel**, Escape, or an outside click to close the UART panel without a change.
 
 **Clear History** erases device history and UART-write annotations, not only the visible terminal.

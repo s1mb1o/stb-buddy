@@ -12,6 +12,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "nvs.h"
 #include "sdkconfig.h"
 
 namespace stb_buddy {
@@ -23,6 +24,10 @@ constexpr uart_port_t kPort = UART_NUM_1;
 constexpr gpio_num_t kTxPin = GPIO_NUM_2;
 constexpr gpio_num_t kRxPin = GPIO_NUM_1;
 constexpr std::size_t kDriverBufferBytes = 8192;
+constexpr auto kNvsNamespace = "stb_uart";
+constexpr auto kNvsKey = "format";
+// Layout: baud (4 bytes, little-endian), data bits, parity, stop bits x2, 0.
+constexpr std::size_t kSavedFormatBytes = 8;
 
 class Lock final {
 public:
@@ -72,6 +77,83 @@ uart_stop_bits_t stop_bits_value(const std::uint8_t value) {
     }
 }
 
+uart_config_t to_driver_config(const UartRuntimeConfig& config) {
+    uart_config_t result{};
+    result.baud_rate = static_cast<int>(config.baud);
+    result.data_bits = word_length(config.data_bits);
+    result.parity = parity_value(config.parity);
+    result.stop_bits = stop_bits_value(config.stop_bits_x2);
+    result.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
+    result.rx_flow_ctrl_thresh = 0;
+    result.source_clk = UART_SCLK_DEFAULT;
+    return result;
+}
+
+bool same_configuration(const UartRuntimeConfig& left,
+                        const UartRuntimeConfig& right) {
+    return left.baud == right.baud && left.data_bits == right.data_bits &&
+           left.parity == right.parity &&
+           left.stop_bits_x2 == right.stop_bits_x2;
+}
+
+// Returns true only when NVS holds a complete and valid saved format.
+bool load_saved_configuration(UartRuntimeConfig* output) {
+    nvs_handle_t handle = 0;
+    if (nvs_open(kNvsNamespace, NVS_READONLY, &handle) != ESP_OK) {
+        return false;
+    }
+    std::array<std::uint8_t, kSavedFormatBytes> saved{};
+    auto length = saved.size();
+    const auto result = nvs_get_blob(handle, kNvsKey, saved.data(), &length);
+    nvs_close(handle);
+    if (result != ESP_OK || length != saved.size() ||
+        saved[5] > static_cast<std::uint8_t>(UartParity::odd)) {
+        if (result != ESP_ERR_NVS_NOT_FOUND) {
+            ESP_LOGW(kTag, "ignoring unreadable saved UART format");
+        }
+        return false;
+    }
+    const UartRuntimeConfig config{
+        .baud = static_cast<std::uint32_t>(saved[0]) |
+                static_cast<std::uint32_t>(saved[1]) << 8 |
+                static_cast<std::uint32_t>(saved[2]) << 16 |
+                static_cast<std::uint32_t>(saved[3]) << 24,
+        .data_bits = saved[4],
+        .parity = static_cast<UartParity>(saved[5]),
+        .stop_bits_x2 = saved[6],
+    };
+    if (!valid_configuration(config)) {
+        ESP_LOGW(kTag, "ignoring invalid saved UART format");
+        return false;
+    }
+    *output = config;
+    return true;
+}
+
+esp_err_t save_configuration(const UartRuntimeConfig& config) {
+    const std::array<std::uint8_t, kSavedFormatBytes> saved{
+        static_cast<std::uint8_t>(config.baud),
+        static_cast<std::uint8_t>(config.baud >> 8),
+        static_cast<std::uint8_t>(config.baud >> 16),
+        static_cast<std::uint8_t>(config.baud >> 24),
+        config.data_bits,
+        static_cast<std::uint8_t>(config.parity),
+        config.stop_bits_x2,
+        0,
+    };
+    nvs_handle_t handle = 0;
+    auto result = nvs_open(kNvsNamespace, NVS_READWRITE, &handle);
+    if (result != ESP_OK) {
+        return result;
+    }
+    result = nvs_set_blob(handle, kNvsKey, saved.data(), saved.size());
+    if (result == ESP_OK) {
+        result = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return result;
+}
+
 }  // namespace
 
 const char* uart_parity_name(const UartParity parity) {
@@ -111,15 +193,8 @@ esp_err_t UartConsole::init(RingLog* history) {
         .parity = UartParity::none,
         .stop_bits_x2 = 2,
     };
-
-    uart_config_t config{};
-    config.baud_rate = CONFIG_STB_BUDDY_UART_BAUD;
-    config.data_bits = UART_DATA_8_BITS;
-    config.parity = UART_PARITY_DISABLE;
-    config.stop_bits = UART_STOP_BITS_1;
-    config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-    config.rx_flow_ctrl_thresh = 0;
-    config.source_clk = UART_SCLK_DEFAULT;
+    const bool saved = load_saved_configuration(&configuration_);
+    const auto config = to_driver_config(configuration_);
 
     ESP_RETURN_ON_ERROR(uart_driver_install(
                             kPort, kDriverBufferBytes, kDriverBufferBytes, 0,
@@ -147,8 +222,13 @@ esp_err_t UartConsole::init(RingLog* history) {
         return ESP_ERR_NO_MEM;
     }
 
-    ESP_LOGI(kTag, "UART1 ready: RX=GPIO1 TX=GPIO2 baud=%d",
-             CONFIG_STB_BUDDY_UART_BAUD);
+    ESP_LOGI(kTag,
+             "UART1 ready: RX=GPIO1 TX=GPIO2 baud=%lu data_bits=%u "
+             "parity=%s stop_bits=%g (%s)",
+             static_cast<unsigned long>(configuration_.baud),
+             configuration_.data_bits, uart_parity_name(configuration_.parity),
+             static_cast<double>(configuration_.stop_bits_x2) / 2.0,
+             saved ? "saved" : "compiled default");
     return ESP_OK;
 }
 
@@ -175,17 +255,20 @@ esp_err_t UartConsole::configure(const UartRuntimeConfig& config) {
     }
 
     begin_transaction();
-    uart_config_t driver_config{};
-    driver_config.baud_rate = static_cast<int>(config.baud);
-    driver_config.data_bits = word_length(config.data_bits);
-    driver_config.parity = parity_value(config.parity);
-    driver_config.stop_bits = stop_bits_value(config.stop_bits_x2);
-    driver_config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-    driver_config.rx_flow_ctrl_thresh = 0;
-    driver_config.source_clk = UART_SCLK_DEFAULT;
+    const auto driver_config = to_driver_config(config);
     auto result = uart_wait_tx_done(kPort, pdMS_TO_TICKS(1000));
     if (result == ESP_OK) {
         result = uart_param_config(kPort, &driver_config);
+    }
+    if (result == ESP_OK && !same_configuration(config, configuration_)) {
+        result = save_configuration(config);
+        if (result != ESP_OK) {
+            // Keep the live and saved formats equal.
+            ESP_LOGE(kTag, "save UART format failed: %s",
+                     esp_err_to_name(result));
+            const auto previous = to_driver_config(configuration_);
+            uart_param_config(kPort, &previous);
+        }
     }
     if (result == ESP_OK) {
         configuration_ = config;
