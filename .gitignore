@@ -1,7 +1,9 @@
 build/
+build-atomlite/
 managed_components/
 sdkconfig
 sdkconfig.old
+sdkconfig.atomlite
 *.elf
 *.map
 __pycache__/

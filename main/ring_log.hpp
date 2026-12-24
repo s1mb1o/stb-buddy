@@ -23,6 +23,9 @@ public:
     RingLog& operator=(const RingLog&) = delete;
 
     esp_err_t init(std::size_t capacity);
+    // Replaces the backing buffer. A smaller capacity discards the oldest
+    // bytes; offsets stay monotonic. Used by the Atom Lite file download.
+    esp_err_t resize(std::size_t capacity);
     void append(const std::uint8_t* data, std::size_t length);
     std::size_t read(std::uint64_t since, std::uint8_t* output,
                      std::size_t maximum, std::uint64_t* actual_start);

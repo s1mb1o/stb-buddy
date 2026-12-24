@@ -21,8 +21,10 @@ namespace {
 
 constexpr auto kTag = "uart";
 constexpr uart_port_t kPort = UART_NUM_1;
-constexpr gpio_num_t kTxPin = GPIO_NUM_2;
-constexpr gpio_num_t kRxPin = GPIO_NUM_1;
+constexpr gpio_num_t kTxPin =
+    static_cast<gpio_num_t>(CONFIG_STB_BUDDY_UART_TX_GPIO);
+constexpr gpio_num_t kRxPin =
+    static_cast<gpio_num_t>(CONFIG_STB_BUDDY_UART_RX_GPIO);
 constexpr std::size_t kDriverBufferBytes = 8192;
 constexpr auto kNvsNamespace = "stb_uart";
 constexpr auto kNvsKey = "format";
@@ -223,8 +225,9 @@ esp_err_t UartConsole::init(RingLog* history) {
     }
 
     ESP_LOGI(kTag,
-             "UART1 ready: RX=GPIO1 TX=GPIO2 baud=%lu data_bits=%u "
+             "UART1 ready: RX=GPIO%u TX=GPIO%u baud=%lu data_bits=%u "
              "parity=%s stop_bits=%g (%s)",
+             static_cast<unsigned>(kRxPin), static_cast<unsigned>(kTxPin),
              static_cast<unsigned long>(configuration_.baud),
              configuration_.data_bits, uart_parity_name(configuration_.parity),
              static_cast<double>(configuration_.stop_bits_x2) / 2.0,

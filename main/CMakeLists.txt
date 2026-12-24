@@ -1,17 +1,27 @@
+set(STB_BUDDY_SRCS
+    "app_main.cpp"
+    "file_download.cpp"
+    "http_service.cpp"
+    "ir_blaster.cpp"
+    "ir_waveform.cpp"
+    "lircd.cpp"
+    "mcp_service.cpp"
+    "remote_store.cpp"
+    "ring_log.cpp"
+    "uart_console.cpp"
+    "wifi_service.cpp"
+)
+
+set(STB_BUDDY_PRIV_REQUIRES "")
+
+if(CONFIG_STB_BUDDY_BOARD_ATOMS3R)
+    list(APPEND STB_BUDDY_SRCS "display_service.cpp")
+elseif(CONFIG_STB_BUDDY_BOARD_ATOM_LITE)
+    list(APPEND STB_BUDDY_SRCS "status_led.cpp")
+endif()
+
 idf_component_register(
-    SRCS
-        "app_main.cpp"
-        "display_service.cpp"
-        "file_download.cpp"
-        "http_service.cpp"
-        "ir_blaster.cpp"
-        "ir_waveform.cpp"
-        "lircd.cpp"
-        "mcp_service.cpp"
-        "remote_store.cpp"
-        "ring_log.cpp"
-        "uart_console.cpp"
-        "wifi_service.cpp"
+    SRCS ${STB_BUDDY_SRCS}
     INCLUDE_DIRS "."
     REQUIRES
         esp_driver_gpio
@@ -29,6 +39,7 @@ idf_component_register(
         lwip
         mbedtls
         nvs_flash
+    PRIV_REQUIRES ${STB_BUDDY_PRIV_REQUIRES}
     EMBED_TXTFILES
         "web/index.html"
         "web/app.css"

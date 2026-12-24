@@ -1,9 +1,11 @@
 # stb-buddy specification
 
-Date: 2026-11-10
+Date: 2026-12-24
 
-Status: firmware 0.12.4 saves the UART format in NVS and restores it at boot.
-It shows UART writes initiated through MCP or the public
+Status: firmware 0.13.0 adds the Atom Lite board variant: ESP32-PICO-D4
+with internal-RAM limits, an SK6812 status LED and mDNS. Firmware 0.12.4
+saves the UART format in NVS and restores it at boot. It shows UART writes
+initiated through MCP or the public
 HTTP API as magenta browser annotations without adding them to raw UART
 history. It includes the ordered console toolbar, embedded help and OpenAPI
 documentation, browser IR panel, UART properties, verified file download,
@@ -15,7 +17,44 @@ complete MCP, UART capture, Wi-Fi, named-key IR and OTA feature set.
 owns one physical STB UART, retains recent output, exposes console operations
 to MCP clients over Wi-Fi, and transmits IR commands.
 
+## Board variants
+
+The firmware builds for one board selected in Kconfig. The default is
+AtomS3R. One repository, one specification and one change log cover both
+boards.
+
+| Property | AtomS3R | Atom Lite |
+|---|---|---|
+| SoC | ESP32-S3-PICO-1-N8R8 | ESP32-PICO-D4 |
+| Flash | 8 MiB, two 3 MiB application slots | 4 MiB, two 1.75 MiB application slots |
+| RAM | 520 KiB SRAM and 8 MiB PSRAM | 520 KiB SRAM only |
+| STB UART wiring | UART1: RX GPIO1, white HY2.0 wire, to STB TX; TX GPIO2, yellow HY2.0 wire, to STB RX | UART1: RX GPIO32, white HY2.0 wire, to STB TX; TX GPIO26, yellow HY2.0 wire, to STB RX |
+| IR LED | GPIO47 | GPIO12 |
+| Setup button | GPIO41, active low | GPIO39, active low |
+| Status surface | 128 x 128 LCD with status, wiring and QR screens | one SK6812 RGB LED on GPIO27 |
+| mDNS | not advertised; the display shows the address | `buddy.local` with the HTTP service on port 80 |
+
+Sections that follow describe AtomS3R behavior unless a table or sentence
+states a different Atom Lite value. RAM-bound limits differ:
+
+| Limit | AtomS3R | Atom Lite |
+|---|---|---|
+| Retained UART history | 4,194,304 bytes in PSRAM | 98,304 bytes in internal RAM, reduced to 32,768 bytes during a file download |
+| `GET /api/read` `max_bytes` bound | 256 KiB | 32 KiB |
+| MCP request body | 24 KiB | 16 KiB |
+| MCP `read` capture and `wait_for` scan window | 64 KiB | 16 KiB |
+| Downloaded file cache | 2 MiB in PSRAM | 64 KiB in internal RAM |
+| Download capture buffer | 64 KiB | 32 KiB |
+
+Allocation limits are compile-time constants per board. The device clamps
+oversized read requests to the bound and rejects bodies that exceed the
+request-size bound. A request whose allocation fails returns an error
+through HTTP 500 or an MCP `isError` result.
+
 ## Hardware profile
+
+This profile is the default AtomS3R board. See "Board variants" for the
+Atom Lite differences.
 
 - Board: M5Stack AtomS3R, ESP32-S3-PICO-1-N8R8.
 - Flash: 8 MiB; PSRAM: 8 MiB.
@@ -48,16 +87,24 @@ flowchart LR
 ## UART history
 
 - Store raw bytes, not parsed lines.
-- Default capacity: 4,194,304 bytes in PSRAM.
+- Default capacity: 4,194,304 bytes in PSRAM on AtomS3R, and 98,304 bytes
+  in internal RAM on Atom Lite.
 - Positions are monotonically increasing 64-bit byte offsets.
 - Reads are non-destructive and clamp an old offset to the oldest retained
   byte.
 - When full, new bytes overwrite the oldest bytes.
+- On Atom Lite, a file download reduces the retained history to 32,768
+  bytes before the transfer starts and restores the configured size after
+  the transfer ends. A reduction discards the oldest bytes and keeps
+  offsets monotonic. If the restore allocation fails, the smaller size
+  stays active and the device logs a warning.
 - `clear_history` discards all retained bytes but does not reuse offsets.
 - Never persist continuous UART traffic to internal flash.
 
 At maximum continuous 115200 8N1 traffic, the default history covers about
-six minutes. At 80 bytes per text line it retains about 52,000 lines.
+six minutes on AtomS3R and about eight seconds on Atom Lite. At 80 bytes per
+text line it retains about 52,000 lines on AtomS3R and about 1,200 lines on
+Atom Lite.
 
 ## UART format persistence
 
@@ -101,13 +148,15 @@ six minutes. At 80 bytes per text line it retains about 52,000 lines.
 - MCP endpoint: `/mcp` on port 80 using Streamable HTTP.
 - Human-readable REST API documentation: `GET /docs`.
 - OpenAPI 3.1 schema: `GET /openapi.json`.
-- No mDNS name is advertised; clients use the IPv4 address on the display.
+- On AtomS3R no mDNS name is advertised; clients use the IPv4 address on
+  the display. On Atom Lite, which has no display, the device advertises
+  `buddy.local` over mDNS with the HTTP service on port 80.
 
 The setup AP intentionally has no password. Setup and the normal HTTP API are
 appropriate only while physical access and the network are trusted. A later
 release must add authentication before untrusted-LAN deployment.
 
-## On-device display and button
+## On-device display and button (AtomS3R)
 
 The display continuously presents the active Wi-Fi SSID and IPv4 address.
 SSID text wider than the available row scrolls horizontally as a repeating
@@ -143,6 +192,24 @@ leave the 5 V pin disconnected when the AtomS3R is USB-powered. The next short
 press returns to the main screen. The wiring screen is not available while
 Wi-Fi is connecting. QR screens are not shown in station mode because the
 setup AP is not active.
+
+## On-device LED and button (Atom Lite)
+
+The Atom Lite variant replaces the display with the onboard SK6812 RGB LED
+on GPIO27. The setup button is GPIO39 and behaves like the AtomS3R button:
+holding it for two seconds enters Wi-Fi setup without deleting saved
+credentials. A short press has no function because there are no screens to
+cycle.
+
+| Device state | LED |
+|---|---|
+| Setup access point active | blinking cyan |
+| Station connecting | blinking yellow |
+| Station online with an IPv4 address | solid green |
+| Setup button held | rapid white blinking |
+
+The boot log on the USB serial console reports the setup SSID, or the
+connected SSID and IPv4 address. mDNS resolves `buddy.local`.
 
 ## Browser console
 
@@ -193,7 +260,8 @@ schema. The popup uses the same Escape and outside-click behavior as the UART
 and IR panels; opening any one of the three closes the others.
 
 - `GET /api/read?since=<offset>&max_bytes=<n>` returns retained raw UART bytes
-  and absolute offset headers. `max_bytes` is bounded to 256 KiB. Omitting
+  and absolute offset headers. `max_bytes` is bounded to 256 KiB on AtomS3R
+  and 32 KiB on Atom Lite; a larger value is clamped to the bound. Omitting
   `since` replays at most the requested tail; the page requests 256 KiB on its
   first read and 32 KiB thereafter.
 - `POST /api/uart/write` accepts 1 through 4096 raw bytes and sends them to the
@@ -281,9 +349,10 @@ modify the source file. The STB must already be at a Linux shell prompt.
 
 The transfer runs in a background task, while UART RX and the port-80 server
 remain responsive. Commands and base64 output remain ordinary UART history.
-One transfer may run at a time. One completed file of at most 2 MiB is cached
-in PSRAM until another transfer starts or the device reboots; downloaded data
-is never written to internal flash. Starting another transfer discards the
+One transfer may run at a time. One completed file of at most 2 MiB on
+AtomS3R, or 64 KiB on Atom Lite, is cached in RAM until another transfer
+starts or the device reboots; downloaded data is never written to internal
+flash. Starting another transfer discards the
 previous cached file. A failed transfer retains no partial file.
 
 - `POST /api/download` accepts `{ "path": "...", "timeout": 600 }`, starts
@@ -369,8 +438,10 @@ and tasks are out of scope.
 - Tool descriptions include input and output schemas plus accurate read-only,
   destructive, idempotent and open-world annotations.
 
-The endpoint accepts request bodies up to 24 KiB. Tool result history text is
-bounded to 64 KiB per call, and UART pattern waits are bounded to 60 seconds.
+The endpoint accepts request bodies up to 24 KiB on AtomS3R and 16 KiB on
+Atom Lite. Tool result history text is bounded to 64 KiB per call on
+AtomS3R and 16 KiB on Atom Lite, and UART pattern waits are bounded to 60
+seconds.
 Two bounded asynchronous MCP workers keep the main HTTP server responsive. A
 third simultaneous MCP request receives HTTP 503 with `Retry-After: 1`. UART
 reception runs in its own task and continues without interruption.
@@ -380,7 +451,7 @@ reception runs in its own task and continues without interruption.
 | Tool | Input | Result and behavior |
 |---|---|---|
 | `status` | none | Wi-Fi, UART, IR, heap and retained-history status |
-| `read` | optional `since`; `max_bytes` 1..65536, default 32768 | UTF-8-safe text, exact Base64 bytes, actual `start` and `next` offsets; omitted `since` returns a bounded tail |
+| `read` | optional `since`; `max_bytes` 1..65536, default 32768 on AtomS3R and 16384 on Atom Lite; larger values are clamped to the board bound | UTF-8-safe text, exact Base64 bytes, actual `start` and `next` offsets; omitted `since` returns a bounded tail |
 | `write` | `data` string up to 4096 bytes; `newline` boolean, default true | Writes UTF-8 bytes and optionally appends CR; returns byte count and history offset before the write |
 | `wait_for` | POSIX ERE `pattern`; optional `since`; `timeout_ms` 0..60000, default 10000; optional `reply` up to 4096 bytes | Waits from `since` or the current end, returns the bounded capture, exact bytes, next offset and matched text; an immediate reply is sent under the UART transaction lock |
 | `send_and_wait` | `command` up to 4096 bytes; `pattern`, default `# `; `timeout_ms` 0..60000, default 10000; optional `reply` | Holds the UART transaction lock, writes command plus CR, then waits and optionally replies; returns capture and match data |
@@ -391,12 +462,13 @@ reception runs in its own task and continues without interruption.
 | `ir_send_key` | `remote` name or index; `key`; `repeats` 0..10 | Resolves and transmits a key from the loaded LIRC database |
 | `ir_send_nec` | `address` 0..65535; `command` 0..255; optional `extended_address`; `repeats` 0..10 | Sends standard NEC with an 8-bit address plus inverse, or extended NEC with a 16-bit address, followed by command plus inverse |
 | `ir_send_raw` | `carrier_hz` 20000..60000; `duty_percent` 1..99; 1..256 alternating `durations_us`; `repeats` 0..10; `gap_us` 0..1000000 | Sends the bounded mark/space waveform; each duration is 1..32767 us and total signal time is at most 1000000 us |
-| `download` | `path` up to 240 bytes; optional `timeout` 1..600 seconds | Verifies and caches a file from the STB, then returns size, hashes, transport, retries, board addresses and `download_url` |
+| `download` | `path` up to 240 bytes; optional `timeout` 1..600 seconds | Verifies and caches a file from the STB, up to 2 MiB on AtomS3R and 64 KiB on Atom Lite, then returns size, hashes, transport, retries, board addresses and `download_url` |
 
 Patterns are POSIX extended regular expressions evaluated against UTF-8-safe
 text. Invalid UTF-8 is replaced in `text`, while `data_base64` preserves the
 exact UART bytes. A scan starts at the requested absolute offset after clamping
-it to retained history. If more than 64 KiB arrives before a match, the scan
+it to retained history. If more than 64 KiB on AtomS3R, or 16 KiB on Atom
+Lite, arrives before a match, the scan
 window advances and `start` reports the first byte still represented.
 
 All UART writes pass through one recursive transaction mutex. `send_and_wait`,

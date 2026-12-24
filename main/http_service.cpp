@@ -10,6 +10,7 @@
 #include <new>
 
 #include "cJSON.h"
+#include "board_profile.hpp"
 #include "esp_app_desc.h"
 #include "esp_check.h"
 #include "esp_heap_caps.h"
@@ -25,7 +26,7 @@ namespace {
 
 constexpr auto kTag = "http";
 constexpr std::size_t kOtaBufferBytes = 4096;
-constexpr std::size_t kMaximumLogRead = 256 * 1024;
+constexpr std::size_t kMaximumLogRead = board::kMaximumLogReadBytes;
 constexpr std::size_t kLogChunkBytes = 16 * 1024;
 constexpr std::size_t kMaximumUartWrite = 4096;
 constexpr std::uint16_t kHttpPort = 80;
@@ -632,10 +633,14 @@ esp_err_t HttpService::log_read_handler(httpd_req_t* request) {
     bool have_since = false;
     bool have_maximum = false;
     if (!query_unsigned(request, "since", &since, &have_since) ||
-        !query_unsigned(request, "max_bytes", &maximum_value, &have_maximum) ||
-        maximum_value == 0 || maximum_value > kMaximumLogRead) {
+        !query_unsigned(request, "max_bytes", &maximum_value,
+                        &have_maximum) ||
+        maximum_value == 0) {
         return send_json_error(request, "400 Bad Request",
                                "invalid since or max_bytes");
+    }
+    if (maximum_value > kMaximumLogRead) {
+        maximum_value = kMaximumLogRead;
     }
     const auto maximum = static_cast<std::size_t>(maximum_value);
     const auto before = self->history_->snapshot();
@@ -644,7 +649,7 @@ esp_err_t HttpService::log_read_handler(httpd_req_t* request) {
     }
 
     auto* body = static_cast<std::uint8_t*>(
-        heap_caps_malloc(maximum, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        heap_caps_malloc(maximum, board::kAllocCaps));
     if (body == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");
@@ -730,7 +735,7 @@ esp_err_t HttpService::uart_events_handler(httpd_req_t* request) {
     }
 
     void* memory = heap_caps_malloc(sizeof(UartNoteBatch),
-                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                                    board::kAllocCaps);
     if (memory == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");
@@ -904,7 +909,7 @@ esp_err_t HttpService::log_download_handler(httpd_req_t* request) {
     auto* self = static_cast<HttpService*>(request->user_ctx);
     const auto target = self->history_->snapshot();
     auto* buffer = static_cast<std::uint8_t*>(
-        heap_caps_malloc(kLogChunkBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        heap_caps_malloc(kLogChunkBytes, board::kAllocCaps));
     if (buffer == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");
@@ -1019,7 +1024,7 @@ esp_err_t HttpService::downloaded_file_handler(httpd_req_t* request) {
                                    "download not found");
     }
     auto* buffer = static_cast<std::uint8_t*>(heap_caps_malloc(
-        kLogChunkBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        kLogChunkBytes, board::kAllocCaps));
     if (buffer == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");
@@ -1138,7 +1143,7 @@ esp_err_t HttpService::remotes_upload_handler(httpd_req_t* request) {
                                "lircd.conf must be 1..8192 bytes");
     }
     auto* body = static_cast<char*>(heap_caps_malloc(
-        length, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        length, board::kAllocCaps));
     if (body == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");
@@ -1180,7 +1185,7 @@ esp_err_t HttpService::remotes_upload_handler(httpd_req_t* request) {
 esp_err_t HttpService::remotes_download_handler(httpd_req_t* request) {
     auto* self = static_cast<HttpService*>(request->user_ctx);
     auto* body = static_cast<char*>(heap_caps_malloc(
-        kLircdMaxConfigBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        kLircdMaxConfigBytes, board::kAllocCaps));
     if (body == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");
@@ -1212,7 +1217,7 @@ esp_err_t HttpService::remotes_download_handler(httpd_req_t* request) {
 esp_err_t HttpService::remotes_list_handler(httpd_req_t* request) {
     auto* self = static_cast<HttpService*>(request->user_ctx);
     void* memory = heap_caps_malloc(sizeof(LircdDatabase),
-                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                                    board::kAllocCaps);
     if (memory == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");
@@ -1369,7 +1374,7 @@ esp_err_t HttpService::ir_events_handler(httpd_req_t* request) {
     }
 
     void* memory = heap_caps_malloc(sizeof(IrEventBatch),
-                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                                    board::kAllocCaps);
     if (memory == nullptr) {
         return send_json_error(request, "500 Internal Server Error",
                                "out of memory");

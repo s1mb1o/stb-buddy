@@ -17,17 +17,19 @@ desktop version adds persistent logs, larger downloads, and a local PTY.
 The firmware provides these functions:
 
 - A live browser terminal with keyboard input.
-- A 4 MiB circular UART history in PSRAM.
+- A circular UART history: 4 MiB in PSRAM on AtomS3R, 96 KiB in internal RAM on Atom Lite.
 - Raw UART log download.
 - Verified file download from an STB Linux shell.
 - Infrared transmission through the internal IR LED.
 - Persistent `lircd.conf` configuration.
 - Thirteen MCP tools for UART, file, and IR operations.
 - Application firmware updates through Wi-Fi.
-- Wi-Fi setup with two QR screens.
+- Wi-Fi setup with two QR screens on AtomS3R, and with an LED indicator plus `buddy.local` mDNS on Atom Lite.
 
 The implementation uses C++ and ESP-IDF.
-The current firmware version is `0.12.4`.
+It builds for the M5Stack AtomS3R (default) and the M5Stack Atom Lite.
+See the "Board variants" section of [docs/spec.md](docs/spec.md) for the differences.
+The current firmware version is `0.13.0`.
 
 ## Contents
 
@@ -68,24 +70,27 @@ The device has an ESP32-S3, 8 MiB of flash, 8 MiB of PSRAM, and a 128 × 128 dis
 Wi-Fi operates at 2.4 GHz.
 Connect a USB-C cable to supply power.
 Use the HY2.0-4P connector for the STB UART.
+An [M5Stack Atom Lite](https://docs.m5stack.com/en/core/Atom-Lite) works
+with the Atom Lite build; its wiring uses the same HY2.0-4P wire colors.
 
-| Wire | AtomS3R pin | STB connection |
-|---|---|---|
-| Black | GND | GND |
-| Red | 5 V | Leave disconnected during USB power |
-| Yellow | G2 / UART TX | UART RX |
-| White | G1 / UART RX | UART TX |
+| Wire | AtomS3R pin | Atom Lite pin | STB connection |
+|---|---|---|---|
+| Black | GND | GND | GND |
+| Red | 5 V | 5 V | Leave disconnected during USB power |
+| Yellow | G2 / UART TX | G26 / UART TX | UART RX |
+| White | G1 / UART RX | G32 / UART RX | UART TX |
 
 The default UART format is `115200 8N1`.
 This format uses 115200 baud, eight data bits, no parity, and one stop bit.
 Hardware flow control is disabled.
-The firmware uses UART1, GPIO2 for TX, and GPIO1 for RX.
-The internal IR LED uses GPIO47.
+The firmware uses UART1: on AtomS3R, GPIO2 for TX and GPIO1 for RX; on
+Atom Lite, GPIO26 for TX and GPIO32 for RX.
+The internal IR LED uses GPIO47 on AtomS3R and GPIO12 on Atom Lite.
 The device does not provide IR reception.
 
 The UART receiver operates independently of browser polling.
 New data replaces the oldest data when the history is full.
-A restart removes UART history and downloaded files from PSRAM.
+A restart removes UART history and downloaded files from RAM.
 Wi-Fi credentials, the UART format, and the remote configuration remain in NVS flash storage.
 
 ## Connect to Wi-Fi
@@ -482,8 +487,11 @@ Obtain the image from a source that you trust.
 
 ## Build and install
 
-Use ESP-IDF `v5.5.5` with the `esp32s3` target.
-The project uses M5GFX `0.2.32`.
+The firmware builds for two boards. The default is the AtomS3R
+(`esp32s3`). The Atom Lite variant builds for `esp32` with its own
+partition table and out-of-tree `sdkconfig.atomlite`.
+Use ESP-IDF `v5.5.5`.
+The project uses M5GFX `0.2.32` and `led_strip` 2.x.
 Open a shell with the ESP-IDF environment active.
 Run these commands from the repository root:
 
@@ -492,12 +500,29 @@ idf.py set-target esp32s3
 idf.py build
 ```
 
+Build the Atom Lite variant like this:
+
+```sh
+idf.py -B build-atomlite -DSDKCONFIG=sdkconfig.atomlite \
+  set-target esp32 build
+```
+
 Alternatively, use the official ESP-IDF container:
 
 ```sh
 docker run --rm -v "$PWD:/project" -w /project \
   espressif/idf:v5.5.5 idf.py set-target esp32s3 build
 ```
+
+```sh
+docker run --rm -v "$PWD:/project" -w /project \
+  espressif/idf:v5.5.5 idf.py -B build-atomlite \
+  -DSDKCONFIG=sdkconfig.atomlite set-target esp32 build
+```
+
+Do not run that container on the development Mac; its Docker VM overloads
+the machine. Build on a remote Docker host, for example `ubuntu-dev` at
+`192.168.86.18`, after synchronizing the source tree there.
 
 For the first installation, connect the AtomS3R through USB.
 Identify its serial port before you flash firmware.
@@ -508,9 +533,20 @@ The following command overwrites device firmware:
 idf.py -p /dev/ttyACM0 flash monitor
 ```
 
+For the first installation on an Atom Lite, use the build outputs from
+`build-atomlite`:
+
+```sh
+esptool.py -p /dev/ttyUSB0 -b 115200 write_flash \
+  0x1000 build-atomlite/bootloader/bootloader.bin \
+  0x8000 build-atomlite/partition_table/partition-table.bin \
+  0x20000 build-atomlite/stb_buddy.bin
+```
+
 If necessary, use the reset-button download-mode procedure in the [AtomS3R documentation](https://docs.m5stack.com/en/core/AtomS3R).
 Do not confuse that procedure with the front-button Wi-Fi setup action.
-Use `idf.py menuconfig` to change compiled UART and history defaults.
+Use `idf.py menuconfig` to change the board profile, compiled UART and
+history defaults.
 See [BUILD.md](BUILD.md) for build records.
 
 The host parser and waveform tests use the bundled fixtures by default:

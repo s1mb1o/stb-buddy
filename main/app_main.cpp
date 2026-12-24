@@ -1,4 +1,3 @@
-#include "display_service.hpp"
 #include "file_download.hpp"
 #include "http_service.hpp"
 #include "ir_blaster.hpp"
@@ -8,12 +7,21 @@
 #include "uart_console.hpp"
 #include "wifi_service.hpp"
 
+#if CONFIG_STB_BUDDY_BOARD_ATOM_LITE
+#include "mdns.h"
+#include "status_led.hpp"
+#else
+#include "display_service.hpp"
+#endif
+
 #include <cstdlib>
 
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#if CONFIG_STB_BUDDY_BOARD_ATOMS3R
 #include "esp_psram.h"
+#endif
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
@@ -22,7 +30,11 @@ namespace {
 constexpr auto kTag = "stb-buddy";
 
 stb_buddy::RingLog history;
+#if CONFIG_STB_BUDDY_BOARD_ATOM_LITE
+stb_buddy::StatusLedService status;
+#else
 stb_buddy::DisplayService display;
+#endif
 stb_buddy::FileDownloadService downloads;
 stb_buddy::UartConsole uart;
 stb_buddy::IrBlaster ir;
@@ -56,18 +68,41 @@ esp_err_t confirm_running_image() {
     return ESP_OK;
 }
 
+#if CONFIG_STB_BUDDY_BOARD_ATOM_LITE
+// Headless board: advertise buddy.local so clients can find the device
+// without a display. Failure is logged but not fatal.
+void start_mdns() {
+    if (mdns_init() != ESP_OK) {
+        ESP_LOGW(kTag, "mDNS initialization failed");
+        return;
+    }
+    if (mdns_hostname_set("buddy") != ESP_OK) {
+        ESP_LOGW(kTag, "mDNS hostname failed");
+        return;
+    }
+    if (mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0) !=
+        ESP_OK) {
+        ESP_LOGW(kTag, "mDNS service registration failed");
+        return;
+    }
+    ESP_LOGI(kTag, "mDNS ready: buddy.local");
+}
+#endif
+
 }  // namespace
 
 extern "C" void app_main() {
-    ESP_LOGI(kTag, "starting standalone AtomS3R UART/MCP/IR appliance");
+    ESP_LOGI(kTag, "starting standalone Atom UART/MCP/IR appliance");
     ESP_ERROR_CHECK(initialize_nvs());
 
+#if CONFIG_STB_BUDDY_BOARD_ATOMS3R
     if (!esp_psram_is_initialized()) {
         ESP_LOGE(kTag, "PSRAM is not initialized");
         std::abort();
     }
     ESP_LOGI(kTag, "PSRAM size: %u bytes",
              static_cast<unsigned>(esp_psram_get_size()));
+#endif
 
     ESP_ERROR_CHECK(history.init(CONFIG_STB_BUDDY_LOG_BYTES));
     ESP_ERROR_CHECK(remotes.init());
@@ -75,11 +110,24 @@ extern "C" void app_main() {
     ESP_ERROR_CHECK(ir.init());
     ESP_ERROR_CHECK(wifi.start());
     ESP_ERROR_CHECK(downloads.init(&history, &uart, &wifi));
+#if CONFIG_STB_BUDDY_BOARD_ATOM_LITE
+    // The status LED is a convenience surface; its failure does not stop
+    // the UART, MCP or HTTP functions.
+    const auto status_result = status.start(&wifi);
+    if (status_result != ESP_OK) {
+        ESP_LOGE(kTag, "status LED start failed: %s",
+                 esp_err_to_name(status_result));
+    }
+#else
     ESP_ERROR_CHECK(display.start(&wifi));
+#endif
     ESP_ERROR_CHECK(
         mcp.init(&history, &uart, &ir, &wifi, &remotes, &downloads));
     ESP_ERROR_CHECK(http.start(&history, &uart, &ir, &wifi, &remotes, &mcp,
                                &downloads));
+#if CONFIG_STB_BUDDY_BOARD_ATOM_LITE
+    start_mdns();
+#endif
     ESP_ERROR_CHECK(confirm_running_image());
 
     const auto network = wifi.snapshot();

@@ -15,13 +15,14 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "ir_waveform.hpp"
+#include "sdkconfig.h"
 
 namespace stb_buddy {
 
 namespace {
 
 constexpr auto kTag = "ir";
-constexpr gpio_num_t kIrPin = GPIO_NUM_47;
+constexpr gpio_num_t kIrPin = static_cast<gpio_num_t>(CONFIG_STB_BUDDY_IR_GPIO);
 constexpr std::uint32_t kResolutionHz = 1'000'000;
 
 class Lock final {
@@ -68,7 +69,8 @@ esp_err_t IrBlaster::init() {
     if (mutex_ == nullptr || event_mutex_ == nullptr) {
         return ESP_ERR_NO_MEM;
     }
-    ESP_LOGI(kTag, "IR RMT channel ready on GPIO47");
+    ESP_LOGI(kTag, "IR RMT channel ready on GPIO%u",
+             static_cast<unsigned>(kIrPin));
     return ESP_OK;
 }
 

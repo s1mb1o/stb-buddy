@@ -1,9 +1,50 @@
 menu "STB Buddy"
 
+choice STB_BUDDY_BOARD
+    prompt "stb-buddy board"
+    default STB_BUDDY_BOARD_ATOM_LITE if IDF_TARGET_ESP32
+    default STB_BUDDY_BOARD_ATOMS3R
+
+config STB_BUDDY_BOARD_ATOMS3R
+    bool "M5Stack AtomS3R (ESP32-S3-PICO-1-N8R8)"
+    depends on IDF_TARGET_ESP32S3
+
+config STB_BUDDY_BOARD_ATOM_LITE
+    bool "M5Stack Atom Lite (ESP32-PICO-D4)"
+    depends on IDF_TARGET_ESP32
+
+endchoice
+
+config STB_BUDDY_UART_RX_GPIO
+    int "STB UART RX GPIO (AtomS3R GPIO1, Atom Lite GPIO32)"
+    range 0 48
+    default 1 if STB_BUDDY_BOARD_ATOMS3R
+    default 32
+
+config STB_BUDDY_UART_TX_GPIO
+    int "STB UART TX GPIO (AtomS3R GPIO2, Atom Lite GPIO26)"
+    range 0 48
+    default 2 if STB_BUDDY_BOARD_ATOMS3R
+    default 26
+
+config STB_BUDDY_IR_GPIO
+    int "IR transmitter GPIO (AtomS3R GPIO47, Atom Lite GPIO12)"
+    range 0 48
+    default 47 if STB_BUDDY_BOARD_ATOMS3R
+    default 12
+
+config STB_BUDDY_BUTTON_GPIO
+    int "Setup button GPIO (AtomS3R GPIO41, Atom Lite GPIO39)"
+    range 0 48
+    default 41 if STB_BUDDY_BOARD_ATOMS3R
+    default 39
+
 config STB_BUDDY_LOG_BYTES
-    int "PSRAM UART history size in bytes"
-    range 65536 6291456
-    default 4194304
+    int "UART history size in bytes"
+    range 65536 6291456 if STB_BUDDY_BOARD_ATOMS3R
+    range 8192 163840 if STB_BUDDY_BOARD_ATOM_LITE
+    default 4194304 if STB_BUDDY_BOARD_ATOMS3R
+    default 98304
 
 config STB_BUDDY_UART_BAUD
     int "Default STB UART baud rate"

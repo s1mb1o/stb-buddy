@@ -1,5 +1,40 @@
 # Smoke tests
 
+## Atom Lite variant checks
+
+Run these checks on an Atom Lite after flashing the `esp32` build. Do not
+connect UART or transmit IR until the basic LED and network checks pass.
+Back up any existing device firmware before the first flash.
+
+1. Verify that the boot log on the USB serial console reports the setup
+   SSID or the connected SSID and IPv4 address.
+2. Verify that the button on GPIO39 reads active low: the LED blinks
+   white rapidly while it is held, and holding it for two seconds enters
+   Wi-Fi setup.
+3. Verify the LED states: blinking cyan while the setup AP is active,
+   blinking yellow while connecting, solid green once online.
+4. Verify that `buddy.local` resolves to the device address and that
+   `http://buddy.local/health` answers.
+5. Complete Wi-Fi provisioning through the setup AP and the web form.
+6. Verify that the MCP `status` tool reports free internal heap above
+   25 KiB with the history ring allocated and no download running, and
+   above 15 KiB during a file download.
+7. With a disposable UART target wired to the HY2.0-4P port (white to STB
+   TX, yellow to STB RX, common ground, 5 V disconnected), verify that
+   `/api/read` returns the STB output and that `/api/uart/write` reaches
+   the STB.
+8. Loop a wire between GPIO26 and GPIO32 and verify that a UART write
+   appears in `/api/read`.
+9. Verify that the IR LED on GPIO12 lights a phone camera during
+   `ir_send_nec`.
+10. Verify that a file download reduces the history to 32 KiB (visible as
+    the `capacity` in `/health` and MCP `status`) and that it returns to
+    the configured size after the transfer.
+11. Verify an OTA upload: the 1.75 MiB slot limit accepts the application
+    image, validation succeeds, and a separate reboot action starts it.
+
+The Atom Lite checks have not run yet; the first bring-up is pending.
+
 ## README and drawing checks
 
 Run these checks after a documentation change. They do not require an STB connection.

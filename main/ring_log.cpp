@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "board_profile.hpp"
 #include "esp_heap_caps.h"
 
 namespace stb_buddy {
@@ -37,7 +38,7 @@ esp_err_t RingLog::init(const std::size_t capacity) {
     }
 
     data_ = static_cast<std::uint8_t*>(
-        heap_caps_malloc(capacity, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        heap_caps_malloc(capacity, board::kAllocCaps));
     if (data_ == nullptr) {
         vSemaphoreDelete(mutex_);
         mutex_ = nullptr;
@@ -45,6 +46,43 @@ esp_err_t RingLog::init(const std::size_t capacity) {
     }
 
     capacity_ = capacity;
+    return ESP_OK;
+}
+
+esp_err_t RingLog::resize(const std::size_t capacity) {
+    if (capacity == 0 || data_ == nullptr || mutex_ == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    Lock lock(mutex_);
+    if (capacity == capacity_) {
+        return ESP_OK;
+    }
+    auto* replacement = static_cast<std::uint8_t*>(
+        heap_caps_malloc(capacity, board::kAllocCaps));
+    if (replacement == nullptr) {
+        return ESP_ERR_NO_MEM;
+    }
+    const auto retained = static_cast<std::size_t>(
+        std::min<std::uint64_t>(end_ - start_, capacity));
+    const auto source = end_ - retained;
+    // Copy the retained logical range from the old ring into the new
+    // buffer at its positions under the new capacity.
+    std::size_t remaining = retained;
+    std::uint64_t cursor = source;
+    while (remaining > 0) {
+        const auto old_index =
+            static_cast<std::size_t>(cursor % capacity_);
+        const auto old_run = std::min(remaining, capacity_ - old_index);
+        const auto new_index = static_cast<std::size_t>(cursor % capacity);
+        const auto new_run = std::min(old_run, capacity - new_index);
+        std::memcpy(replacement + new_index, data_ + old_index, new_run);
+        cursor += new_run;
+        remaining -= new_run;
+    }
+    heap_caps_free(data_);
+    data_ = replacement;
+    capacity_ = capacity;
+    start_ = source;
     return ESP_OK;
 }
 

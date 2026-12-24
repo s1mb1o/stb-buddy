@@ -4,6 +4,40 @@ This file records design decisions that are useful to contributors. Device
 addresses, network names, private fixture paths and customer hardware details
 are deliberately excluded.
 
+## 2026-12-24 — Atom Lite board variant
+
+- The Atom Lite uses the ESP32-PICO-D4: 4 MiB flash, 520 KiB SRAM, no
+  PSRAM. The official M5Stack pin map gives the IR LED on GPIO12, the
+  button on GPIO39 (input-only, no internal pull resistor), the SK6812
+  RGB LED on GPIO27, and the HY2.0-4P port on GPIO26 (yellow) and GPIO32
+  (white). The AtomS3R uses its native USB, so the Atom Lite's FT232
+  USB-UART bridge is also how this board is flashed and monitored.
+- The 4 MiB flash fits two 1.75 MiB application slots plus NVS, otadata,
+  PHY and a coredump partition in `partitions_atomlite.csv`.
+- Without PSRAM the budget is internal RAM only. The variant uses a
+  98,304-byte history ring (Kconfig-tunable 8,192 through 163,840), a
+  64 KiB download cache, a 32 KiB capture buffer and 16 KiB MCP body and
+  read bounds. `RingLog::resize` reduces the ring to 32 KiB for the
+  duration of a file transfer and restores it afterwards; offsets stay
+  monotonic and the oldest bytes are dropped. The floor equals the
+  capture buffer so one 16 KiB serial chunk (about 21.8 KiB base64)
+  always fits the reduced ring.
+- `RingLog::resize` must copy the retained logical range chunk by chunk,
+  because the source and destination rings use different moduli; a
+  linear copy lands bytes at wrong positions.
+- Read requests above the board bound are clamped rather than rejected so
+  the unchanged browser console (first read asks for 256 KiB) works on
+  both boards.
+- The Atom Lite has no display. Status is an SK6812 LED (blinking cyan
+  setup AP, blinking yellow connecting, solid green online, rapid white
+  while the button is held) plus `buddy.local` mDNS; the boot log on USB
+  serial reports the SSID and address. AtomS3R keeps the display and no
+  mDNS.
+- Build host: the source tree is not shared with the build VM, so the
+  tree is synchronized with rsync and the `espressif/idf:v5.5.5`
+  container builds both targets there. Building inside Docker on the
+  development Mac is forbidden by the user's global rules.
+
 ## 2026-10-08 — Asynchronous MCP requests
 
 - ESP-IDF's HTTP server dispatches normal handlers on one server task. Waiting

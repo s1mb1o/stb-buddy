@@ -11,6 +11,7 @@
 #include <string_view>
 
 #include "esp_app_desc.h"
+#include "board_profile.hpp"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -24,8 +25,8 @@ namespace {
 constexpr auto kTag = "mcp";
 constexpr auto kModernVersion = "2026-07-28";
 constexpr auto kLegacyVersion = "2025-11-25";
-constexpr std::size_t kMaximumRequestBytes = 24 * 1024;
-constexpr std::size_t kMaximumReadBytes = 64 * 1024;
+constexpr std::size_t kMaximumRequestBytes = board::kMaximumMcpBodyBytes;
+constexpr std::size_t kMaximumReadBytes = board::kMaximumMcpReadBytes;
 constexpr std::size_t kMaximumWriteBytes = 4096;
 constexpr std::uint32_t kMaximumWaitMs = 60'000;
 
@@ -49,7 +50,7 @@ constexpr char kToolsJson[] = R"tools([
 {"name":"ir_send_key","title":"Send named IR key","description":"Resolve and transmit a named key from the persisted LIRC database. remote may be its stable index or case-insensitive name. The target device can interpret the key as a destructive action.","inputSchema":{"type":"object","properties":{"remote":{"oneOf":[{"type":"integer","minimum":0,"maximum":7},{"type":"string","minLength":1,"maxLength":47}]},"key":{"type":"string","minLength":1,"maxLength":47},"repeats":{"type":"integer","minimum":0,"maximum":10,"default":0}},"required":["remote","key"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"sent":{"type":"boolean"},"key":{"type":"string"},"repeats":{"type":"integer"}},"required":["sent","key","repeats"]},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}},
 {"name":"ir_send_nec","title":"Send NEC IR command","description":"Transmit a standard or extended-address NEC command through the onboard IR LED. The target device can interpret the command as a destructive action.","inputSchema":{"type":"object","properties":{"address":{"type":"integer","minimum":0,"maximum":65535},"command":{"type":"integer","minimum":0,"maximum":255},"extended_address":{"type":"boolean","default":false},"repeats":{"type":"integer","minimum":0,"maximum":10,"default":0}},"required":["address","command"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"sent":{"type":"boolean"},"address":{"type":"integer"},"command":{"type":"integer"},"extended_address":{"type":"boolean"},"repeats":{"type":"integer"}},"required":["sent","address","command","extended_address","repeats"]},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}},
 {"name":"ir_send_raw","title":"Send raw IR waveform","description":"Transmit bounded alternating mark/space durations, starting with a mark. This acts on physical hardware and the target can interpret it as a destructive action.","inputSchema":{"type":"object","properties":{"carrier_hz":{"type":"integer","minimum":20000,"maximum":60000},"duty_percent":{"type":"integer","minimum":1,"maximum":99},"durations_us":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"integer","minimum":1,"maximum":32767}},"gap_us":{"type":"integer","minimum":0,"maximum":1000000,"default":0},"repeats":{"type":"integer","minimum":0,"maximum":10,"default":0}},"required":["carrier_hz","duty_percent","durations_us"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"sent":{"type":"boolean"},"duration_count":{"type":"integer"},"repeats":{"type":"integer"}},"required":["sent","duration_count","repeats"]},"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}},
-{"name":"download","title":"Download file from STB","description":"At a Linux shell prompt, verify and cache one STB file up to 2 MiB. Returns hashes, transport metadata and an HTTP download URL; the bytes are not embedded in MCP.","inputSchema":{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":240},"timeout":{"type":"integer","minimum":1,"maximum":600,"default":600}},"required":["path"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"state":{"const":"complete"},"name":{"type":"string"},"size":{"type":"integer"},"sha256_source":{"type":"string"},"sha256_local":{"type":"string"},"transport":{"enum":["serial","nc"]},"seconds":{"type":"number"},"retries":{"type":"integer"},"board_ips":{"type":["array","null"]},"download_url":{"type":"string"}},"required":["state","name","size","sha256_source","sha256_local","transport","seconds","retries","board_ips","download_url"]},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}
+{"name":"download","title":"Download file from STB","description":"At a Linux shell prompt, verify and cache one STB file, up to 2 MiB on AtomS3R or 64 KiB on Atom Lite. Returns hashes, transport metadata and an HTTP download URL; the bytes are not embedded in MCP.","inputSchema":{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":240},"timeout":{"type":"integer","minimum":1,"maximum":600,"default":600}},"required":["path"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"state":{"const":"complete"},"name":{"type":"string"},"size":{"type":"integer"},"sha256_source":{"type":"string"},"sha256_local":{"type":"string"},"transport":{"enum":["serial","nc"]},"seconds":{"type":"number"},"retries":{"type":"integer"},"board_ips":{"type":["array","null"]},"download_url":{"type":"string"}},"required":["state","name","size","sha256_source","sha256_local","transport","seconds","retries","board_ips","download_url"]},"annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}
 ])tools";
 
 esp_err_t receive_body(httpd_req_t* request, char* output,
@@ -198,7 +199,7 @@ char* base64_encode(const std::uint8_t* input, const std::size_t length) {
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     const auto output_length = base64_size(length);
     auto* output = static_cast<char*>(heap_caps_malloc(
-        output_length + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        output_length + 1, board::kAllocCaps));
     if (output == nullptr) {
         return nullptr;
     }
@@ -225,7 +226,7 @@ bool continuation(const std::uint8_t value) {
 
 char* utf8_safe(const std::uint8_t* input, const std::size_t length) {
     auto* output = static_cast<char*>(heap_caps_malloc(
-        length * 3 + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        length * 3 + 1, board::kAllocCaps));
     if (output == nullptr) {
         return nullptr;
     }
@@ -330,10 +331,10 @@ esp_err_t McpService::handle(httpd_req_t* request) {
     const auto length = static_cast<std::size_t>(request->content_len);
     if (length == 0 || length > kMaximumRequestBytes) {
         httpd_resp_set_status(request, "413 Content Too Large");
-        return httpd_resp_sendstr(request, "MCP body must be 1..24576 bytes");
+        return httpd_resp_sendstr(request, "MCP body exceeds the board limit");
     }
     auto* body = static_cast<char*>(heap_caps_malloc(
-        length + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        length + 1, board::kAllocCaps));
     if (body == nullptr) {
         return send_json(request, make_rpc_error(nullptr, -32603,
                                                  "out of memory"));
@@ -601,11 +602,12 @@ cJSON* McpService::tool_status() {
 
 cJSON* McpService::tool_read(const cJSON* arguments, bool* is_error) {
     std::uint64_t maximum = 32768;
-    if (!integer_value(arguments, "max_bytes", 1, kMaximumReadBytes,
-                       &maximum, false, 32768)) {
+    if (!integer_value(arguments, "max_bytes", 1, 65536, &maximum, false,
+                       32768)) {
         *is_error = true;
         return tool_error("max_bytes must be 1..65536");
     }
+    maximum = std::min<std::uint64_t>(maximum, kMaximumReadBytes);
     std::uint64_t since = 0;
     const auto* since_json =
         cJSON_GetObjectItemCaseSensitive(arguments, "since");
@@ -620,7 +622,7 @@ cJSON* McpService::tool_read(const cJSON* arguments, bool* is_error) {
     }
     auto* buffer = static_cast<std::uint8_t*>(heap_caps_malloc(
         static_cast<std::size_t>(maximum),
-        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        board::kAllocCaps));
     if (buffer == nullptr) {
         return nullptr;
     }
@@ -683,7 +685,7 @@ cJSON* McpService::wait_for_pattern(const char* pattern,
     }
 
     auto* buffer = static_cast<std::uint8_t*>(heap_caps_malloc(
-        kMaximumReadBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        kMaximumReadBytes, board::kAllocCaps));
     if (buffer == nullptr) {
         regfree(&expression);
         return nullptr;
@@ -944,7 +946,7 @@ cJSON* McpService::tool_remotes_load(const cJSON* arguments,
 
 cJSON* McpService::tool_remotes_list() {
     void* memory = heap_caps_malloc(sizeof(LircdDatabase),
-                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                                    board::kAllocCaps);
     if (memory == nullptr) {
         return nullptr;
     }

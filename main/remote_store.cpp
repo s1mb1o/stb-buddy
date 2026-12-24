@@ -8,6 +8,8 @@
 #include "esp_log.h"
 #include "nvs.h"
 
+#include "board_profile.hpp"
+
 namespace stb_buddy {
 
 namespace {
@@ -33,7 +35,7 @@ private:
 
 LircdDatabase* RemoteStore::allocate_database() {
     void* memory = heap_caps_calloc(1, sizeof(LircdDatabase),
-                                    MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                                    board::kAllocCaps);
     if (memory == nullptr) {
         return nullptr;
     }
@@ -93,7 +95,7 @@ esp_err_t RemoteStore::init() {
     }
 
     auto* text = static_cast<char*>(heap_caps_malloc(
-        length, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        length, board::kAllocCaps));
     auto* parsed = allocate_database();
     if (text == nullptr || parsed == nullptr) {
         heap_caps_free(text);

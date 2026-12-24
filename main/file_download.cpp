@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "board_profile.hpp"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -22,7 +23,7 @@ namespace {
 
 constexpr auto kTag = "download";
 constexpr std::size_t kSerialChunkBytes = 16 * 1024;
-constexpr std::size_t kCaptureBytes = 64 * 1024;
+constexpr std::size_t kCaptureBytes = board::kDownloadCaptureBytes;
 constexpr std::size_t kNetworkThresholdBytes = 64 * 1024;
 constexpr unsigned kChunkAttempts = 4;
 constexpr std::int64_t kShellCheckUs = 5'000'000;
@@ -37,6 +38,34 @@ public:
 
 private:
     UartConsole* uart_;
+};
+
+// Atom Lite only: reduce the UART history ring to the download floor for
+// the transfer and restore the configured size afterwards. The floor
+// equals the capture buffer, so one serial chunk always fits. AtomS3R
+// never resizes; PSRAM has no pressure.
+class HistoryScope final {
+public:
+    explicit HistoryScope(RingLog* history) : history_(history) {
+        if constexpr (board::kShrinkHistoryDuringDownload) {
+            if (history_->resize(board::kDownloadHistoryFloorBytes) !=
+                ESP_OK) {
+                ESP_LOGW(kTag, "could not reduce UART history for download");
+            }
+        }
+    }
+    ~HistoryScope() {
+        if constexpr (board::kShrinkHistoryDuringDownload) {
+            if (history_->resize(CONFIG_STB_BUDDY_LOG_BYTES) != ESP_OK) {
+                ESP_LOGW(kTag, "could not restore UART history size");
+            }
+        }
+    }
+    HistoryScope(const HistoryScope&) = delete;
+    HistoryScope& operator=(const HistoryScope&) = delete;
+
+private:
+    RingLog* history_;
 };
 
 bool line_equals(const std::uint8_t* data, const std::size_t length,
@@ -800,14 +829,15 @@ bool FileDownloadService::serial_transfer(
 }
 
 void FileDownloadService::run() {
+    const HistoryScope history_scope(history_);
     DownloadSnapshot initial = snapshot();
     const auto started_us = started_us_;
     const auto deadline_us =
         started_us + static_cast<std::int64_t>(timeout_seconds_) * 1'000'000;
     auto* capture = static_cast<std::uint8_t*>(heap_caps_malloc(
-        kCaptureBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        kCaptureBytes, board::kAllocCaps));
     auto* chunk = static_cast<std::uint8_t*>(heap_caps_malloc(
-        kSerialChunkBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        kSerialChunkBytes, board::kAllocCaps));
     if (capture == nullptr || chunk == nullptr) {
         heap_caps_free(capture);
         heap_caps_free(chunk);
@@ -867,7 +897,7 @@ void FileDownloadService::run() {
         return;
     }
     auto* destination = static_cast<std::uint8_t*>(heap_caps_malloc(
-        std::max<std::size_t>(size, 1), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+        std::max<std::size_t>(size, 1), board::kAllocCaps));
     if (destination == nullptr) {
         fail("not enough PSRAM for a %u-byte file",
              static_cast<unsigned>(size));

@@ -1,5 +1,22 @@
 # Change log
 
+## 0.13.0 — 2026-12-24
+
+- Added the Atom Lite board variant (ESP32-PICO-D4). One repository builds
+  both boards through a Kconfig board choice; AtomS3R stays the default.
+- Atom Lite hardware profile: STB UART on the HY2.0-4P port with RX on
+  GPIO32 and TX on GPIO26, IR LED on GPIO12, setup button on GPIO39, an
+  SK6812 status LED instead of the display, and `buddy.local` mDNS so
+  clients can find the headless device.
+- Atom Lite flash layout: 4 MiB with two 1.75 MiB application slots and a
+  coredump partition.
+- Atom Lite RAM limits: 98,304-byte UART history in internal RAM,
+  reduced to 32,768 bytes while a file download runs and restored after
+  it; 32 KiB `/api/read` bound; 16 KiB MCP request bodies; 16 KiB MCP
+  read and scan bounds; 64 KiB download cache.
+- Oversized `max_bytes` read requests are clamped to the board bound on
+  both boards instead of being rejected.
+
 ## 0.12.4 — 2026-11-10
 
 - Saved the UART format in NVS on every successful change from the browser,

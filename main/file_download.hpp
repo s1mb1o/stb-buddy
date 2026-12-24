@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "cJSON.h"
+#include "board_profile.hpp"
 #include "esp_err.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -14,7 +15,8 @@
 
 namespace stb_buddy {
 
-constexpr std::size_t kMaximumDownloadedFileBytes = 2 * 1024 * 1024;
+constexpr std::size_t kMaximumDownloadedFileBytes =
+    board::kMaximumDownloadedFileBytes;
 constexpr std::size_t kMaximumDownloadPathBytes = 240;
 constexpr std::uint32_t kMaximumDownloadSeconds = 600;
 
